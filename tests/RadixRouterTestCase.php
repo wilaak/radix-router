@@ -52,13 +52,13 @@ abstract class RadixRouterTestCase extends TestCase
                 'pattern' => '/resource/:rest*',
                 'lookup'  => '/resource/one/two',
                 'params'  => ['rest' => 'one/two'],
-                'desc'    => 'wildcard (*)',
+                'desc'    => 'zero-or-more wildcard (*)',
             ],
             [
                 'pattern' => '/resource/:rest+',
                 'lookup'  => '/resource/one/two',
                 'params'  => ['rest' => 'one/two'],
-                'desc'    => 'required wildcard (+)',
+                'desc'    => 'one-or-more wildcard (+)',
             ],
             [
                 'pattern' => '/resource/:a/:b',
@@ -76,13 +76,13 @@ abstract class RadixRouterTestCase extends TestCase
                 'pattern' => '/resource/:id/:rest*',
                 'lookup'  => '/resource/123/one/two',
                 'params'  => ['id' => '123', 'rest' => 'one/two'],
-                'desc'    => 'required + wildcard (*)',
+                'desc'    => 'required + zero-or-more wildcard (*)',
             ],
             [
                 'pattern' => '/resource/:id/:rest+',
                 'lookup'  => '/resource/123/one/two',
                 'params'  => ['id' => '123', 'rest' => 'one/two'],
-                'desc'    => 'required + required wildcard (+)',
+                'desc'    => 'required + one-or-more wildcard (+)',
             ],
         ];
 

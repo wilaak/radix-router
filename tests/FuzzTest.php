@@ -111,7 +111,7 @@ class FuzzTest extends RadixRouterTestCase
             if ($mod === '*' || $mod === '+') {
                 $rest = implode('/', array_slice($path, $i));
                 if ($mod === '+') {
-                    $this->assertNotSame('', $rest, "required wildcard '$name' empty: $context");
+                    $this->assertNotSame('', $rest, "one-or-more wildcard '$name' empty: $context");
                 }
                 $bound[$name] = $rest;
                 $i = count($path);

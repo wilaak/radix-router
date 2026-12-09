@@ -131,14 +131,14 @@ Also known as catch-all, splat, greedy, rest, or path remainder parameters; wild
 > Never use captured path segments directly in filesystem operations. Path traversal attacks can expose sensitive files or directories. Use functions like `realpath()` and restrict access to a safe base directory.
 
 ```php
-// Required wildcard parameter (one or more segments)
+// Wildcard parameter matching one or more segments
 $router->add('GET', '/assets/:resource+', 'serve_asset');
 // Example requests:
 //   /assets                -> no match
 //   /assets/logo.png       -> ['resource' => 'logo.png']
 //   /assets/img/banner.jpg -> ['resource' => 'img/banner.jpg']
 
-// Optional wildcard parameter (zero or more segments)
+// Wildcard parameter matching zero or more segments
 $router->add('GET', '/downloads/:file*', 'serve_download');
 // Example requests:
 //   /downloads               -> ['file' => ''] (empty string)

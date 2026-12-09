@@ -68,7 +68,7 @@ class LookupPathQuirksTest extends RadixRouterTestCase
         $this->assertSame(['a' => 'foo'], $info['params']);
     }
 
-    public function testRootLevelRequiredWildcardDoesNotMatchRootPath()
+    public function testRootLevelOneOrMoreWildcardDoesNotMatchRootPath()
     {
         // The `+` wildcard requires at least one segment, so `/` must 404.
         $router = new RadixRouter();

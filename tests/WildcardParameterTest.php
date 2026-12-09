@@ -4,7 +4,7 @@ use Wilaak\Http\RadixRouter;
 
 class WildcardParameterTest extends RadixRouterTestCase
 {
-    public function testOptionalWildcard()
+    public function testZeroOrMoreWildcard()
     {
         $router = new RadixRouter();
         $router->add('GET', '/files/download/:id', 'static_handler');
@@ -32,20 +32,20 @@ class WildcardParameterTest extends RadixRouterTestCase
         $this->assertEquals(['path' => 'download/123/456'], $info5['params']);
     }
 
-    public function testRequiredWildcard()
+    public function testOneOrMoreWildcard()
     {
         $router = new RadixRouter();
         $router->add('GET', '/files/:path*', 'wildcard_handler');
-        $router->add('GET', '/files/required/:path+', 'required_wildcard_handler');
+        $router->add('GET', '/files/one-or-more/:path+', 'one_or_more_wildcard_handler');
 
-        $info1 = $router->lookup('GET', '/files/required/a');
-        $info2 = $router->lookup('GET', '/files/required/a/b/c');
-        $info3 = $router->lookup('GET', '/files/required');
+        $info1 = $router->lookup('GET', '/files/one-or-more/a');
+        $info2 = $router->lookup('GET', '/files/one-or-more/a/b/c');
+        $info3 = $router->lookup('GET', '/files/one-or-more');
 
-        $this->assertEquals('required_wildcard_handler', $info1['handler']);
+        $this->assertEquals('one_or_more_wildcard_handler', $info1['handler']);
         $this->assertEquals(['path' => 'a'], $info1['params']);
 
-        $this->assertEquals('required_wildcard_handler', $info2['handler']);
+        $this->assertEquals('one_or_more_wildcard_handler', $info2['handler']);
         $this->assertEquals(['path' => 'a/b/c'], $info2['params']);
 
         $this->assertEquals('wildcard_handler', $info3['handler']);
@@ -73,7 +73,7 @@ class WildcardParameterTest extends RadixRouterTestCase
         $this->assertEquals(['bar' => 'abc', 'rest' => ''], $info['params']);
     }
 
-    public function testRequiredWildcardAfterParameter()
+    public function testOneOrMoreWildcardAfterParameter()
     {
         $router = new RadixRouter();
         $router->add('GET', '/bar/:id/:rest+', 'specific');
@@ -96,7 +96,7 @@ class WildcardParameterTest extends RadixRouterTestCase
         $router = new RadixRouter();
         $router->add('GET', '/static/:rest*', 'handler2');
         $router->add('GET', '/:rest*', 'handler3');
-        $router->add('GET', '/required/:rest+', 'handler4');
+        $router->add('GET', '/one-or-more/:rest+', 'handler4');
 
         $info = $router->lookup('GET', '/static/one/two/three');
         $this->assertEquals('handler2', $info['handler']);
@@ -114,15 +114,15 @@ class WildcardParameterTest extends RadixRouterTestCase
         $this->assertEquals('handler3', $info['handler']);
         $this->assertEquals(['rest' => ''], $info['params']);
 
-        $info = $router->lookup('GET', '/required/foo');
+        $info = $router->lookup('GET', '/one-or-more/foo');
         $this->assertEquals('handler4', $info['handler']);
         $this->assertEquals(['rest' => 'foo'], $info['params']);
 
-        $info = $router->lookup('GET', '/required/foo/bar/baz');
+        $info = $router->lookup('GET', '/one-or-more/foo/bar/baz');
         $this->assertEquals('handler4', $info['handler']);
         $this->assertEquals(['rest' => 'foo/bar/baz'], $info['params']);
 
-        $info = $router->lookup('GET', '/required');
+        $info = $router->lookup('GET', '/one-or-more');
         $this->assertEquals('handler3', $info['handler']);
     }
 
@@ -180,20 +180,20 @@ class WildcardParameterTest extends RadixRouterTestCase
         $this->assertArrayNotHasKey('id', $info['params']);
     }
 
-    public function testOptionalWildcardPrioritizationByMethod()
+    public function testZeroOrMoreWildcardPrioritizationByMethod()
     {
         $router = new RadixRouter();
 
-        $router->add('DELETE', '/:test+', 'required');
-        $router->add('POST',   '/:test*', 'optional');
-        $router->add('GET',    '/demo/:test+', 'demo_required');
+        $router->add('DELETE', '/:test+', 'one_or_more');
+        $router->add('POST',   '/:test*', 'zero_or_more');
+        $router->add('GET',    '/demo/:test+', 'demo_one_or_more');
 
         $this->assertEquals(['POST'], $router->lookup('DELETE', '/')['allowed_methods']);
 
         $this->assertEquals(['DELETE', 'POST'], $router->lookup('GET', '/demo')['allowed_methods']);
 
-        $this->assertEquals('optional', $router->lookup('POST', '/demo')['handler']);
-        $this->assertEquals('required', $router->lookup('DELETE', '/demo')['handler']);
+        $this->assertEquals('zero_or_more', $router->lookup('POST', '/demo')['handler']);
+        $this->assertEquals('one_or_more', $router->lookup('DELETE', '/demo')['handler']);
     }
 
     // The :name? route expands into static /foo + parametric /foo/:name,
@@ -250,17 +250,17 @@ class WildcardParameterTest extends RadixRouterTestCase
         $this->assertSame(['opt' => 'abc', 'rest' => 'x/y'], $info['params']);
     }
 
-    public function testOptionalWildcardListingDeduplicatesAtRoot()
+    public function testZeroOrMoreWildcardListingDeduplicatesAtRoot()
     {
         $router = new RadixRouter();
-        $router->add('GET',  '/:test*', 'optional');
-        $router->add('POST', '/:test+', 'required');
+        $router->add('GET',  '/:test*', 'zero_or_more');
+        $router->add('POST', '/:test+', 'one_or_more');
 
         $routes = $router->list('/');
         $this->assertCount(1, $routes);
     }
 
-    public function testOptionalWildcardWithTrailingSlashInPatternMatchesEmpty()
+    public function testZeroOrMoreWildcardWithTrailingSlashInPatternMatchesEmpty()
     {
         $router = new RadixRouter();
         $router->add('GET', '/:param*/', 'handler');
@@ -281,11 +281,11 @@ class WildcardParameterTest extends RadixRouterTestCase
     public function testWildcardPatternMatchesRequestEndingInSlash()
     {
         $router = new RadixRouter();
-        $router->add('GET',    '/files/:path*', 'optional');
-        $router->add('DELETE', '/files/:path+', 'required');
+        $router->add('GET',    '/files/:path*', 'zero_or_more');
+        $router->add('DELETE', '/files/:path+', 'one_or_more');
 
         $info = $router->lookup('GET', '/files/');
-        $this->assertSame('optional', $info['handler']);
+        $this->assertSame('zero_or_more', $info['handler']);
         $this->assertSame(['path' => ''], $info['params']);
 
         $info = $router->lookup('DELETE', '/files/');
@@ -293,7 +293,7 @@ class WildcardParameterTest extends RadixRouterTestCase
         $this->assertSame(['GET', 'HEAD'], $info['allowed_methods']);
     }
 
-    public function testRequiredWildcardWithTrailingSlashInPatternDoesNotMatchEmpty()
+    public function testOneOrMoreWildcardWithTrailingSlashInPatternDoesNotMatchEmpty()
     {
         $router = new RadixRouter();
         $router->add('GET', '/:param+/', 'handler');
@@ -364,7 +364,7 @@ class WildcardParameterTest extends RadixRouterTestCase
         $router->add('GET', '/:rest*/', 'second');
     }
 
-    public function testRequiredWildcardAloneCannotMatchZeroSegments()
+    public function testOneOrMoreWildcardAloneCannotMatchZeroSegments()
     {
         $router = new RadixRouter();
         $router->add('GET', '/:rest+', 'handler');
@@ -373,11 +373,11 @@ class WildcardParameterTest extends RadixRouterTestCase
         $this->assertSame(404, $info['code']);
     }
 
-    public function testWildcard405MethodListExcludesUnsatisfiableRequired()
+    public function testWildcard405MethodListExcludesUnsatisfiableOneOrMore()
     {
         $router = new RadixRouter();
-        $router->add('GET',  '/:rest*', 'optional');
-        $router->add('POST', '/:rest+', 'required');
+        $router->add('GET',  '/:rest*', 'zero_or_more');
+        $router->add('POST', '/:rest+', 'one_or_more');
 
         $info = $router->lookup('DELETE', '/');
         $this->assertSame(405, $info['code']);

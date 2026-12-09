@@ -44,7 +44,7 @@ class ValidationTest extends RadixRouterTestCase
         $router->add('GET', '/foo/:bar*/baz', 'bad_handler');
     }
 
-    public function testRequiredWildcardMustBeLastSegment()
+    public function testOneOrMoreWildcardMustBeLastSegment()
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage("Invalid Pattern: [GET] '/foo/:bar+/baz': Wildcard parameters are only allowed as the last segment");
@@ -78,7 +78,7 @@ class ValidationTest extends RadixRouterTestCase
         $router->add('GET', '/foo/:bar*?', 'bad_handler');
     }
 
-    public function testCannotCombineRequiredWildcardAndOptionalMarker()
+    public function testCannotCombineOneOrMoreWildcardAndOptionalMarker()
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage("Parameter name 'bar+' must start with a letter or underscore");
