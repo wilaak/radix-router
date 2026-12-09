@@ -186,7 +186,7 @@ function print_routes_table($routes) {
 // List all routes
 print_routes_table($router->list());
 
-// List routes under a specific request path
+// List routes matching a specific request path
 print_routes_table($router->list('/contact'));
 ```
 
