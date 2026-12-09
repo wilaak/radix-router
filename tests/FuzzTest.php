@@ -5,7 +5,7 @@ use Wilaak\Http\RadixRouter;
 class FuzzTest extends RadixRouterTestCase
 {
     private const ALPHABET = ['a', 'b', 'c', 'x', '42', '7', 'me', 'new'];
-    private const ROUTE_METHODS = ['GET', 'POST', 'PUT'];
+    private const ROUTE_METHODS = ['GET', 'GET', 'POST', 'PUT', 'HEAD', '*'];
     private const REQUEST_METHODS = ['GET', 'GET', 'POST', 'PUT', 'HEAD', 'DELETE'];
 
     public function testRandomTablesAgreeWithOracle(): void
@@ -24,17 +24,44 @@ class FuzzTest extends RadixRouterTestCase
                 $path = $this->randomPath($variants);
                 $uri = '/' . implode('/', $path);
                 $method = $this->pick(self::REQUEST_METHODS);
-                $expected = $this->oracleBest($variants, $path, $method);
+                $buckets = $this->oracleBuckets($variants, $path);
+                $expected = $this->oracleResolve($buckets, $method);
                 $got = $router->lookup($method, $uri);
                 $context = "seed=$seed $method $uri routes=" . implode(', ', $patterns);
-                if ($expected === null) {
+
+                $reachable = [];
+                foreach (self::REQUEST_METHODS as $probe) {
+                    $route = $this->oracleResolve($buckets, $probe);
+                    if ($route !== null) {
+                        $reachable[$route['handler']] = true;
+                    }
+                }
+                $this->assertEqualsCanonicalizing(
+                    array_keys($reachable),
+                    array_column($router->list($uri), 'handler'),
+                    "list: $context"
+                );
+
+                $allowed = [];
+                foreach ($buckets as $bucket) {
+                    $allowed += $bucket;
+                }
+                if (isset($allowed['GET'])) {
+                    $allowed['HEAD'] = true;
+                }
+                $this->assertEqualsCanonicalizing(
+                    isset($allowed['*']) ? $router->allowedMethods : array_keys($allowed),
+                    $router->methods($uri),
+                    "methods: $context"
+                );
+
+                if ($buckets === []) {
                     $this->assertSame(404, $got['code'], $context);
                     continue;
                 }
-                if (isset($expected['allowed'])) {
+                if ($expected === null) {
                     $this->assertSame(405, $got['code'], $context);
-                    $this->assertEqualsCanonicalizing($expected['allowed'], $got['allowed_methods'], $context);
-                    $this->assertEqualsCanonicalizing($expected['allowed'], $router->methods($uri), $context);
+                    $this->assertEqualsCanonicalizing(array_keys($allowed), $got['allowed_methods'], $context);
                     continue;
                 }
                 $this->assertSame(200, $got['code'], $context);
@@ -198,36 +225,37 @@ class FuzzTest extends RadixRouterTestCase
         return count($path) === count($segs) ? $params : null;
     }
 
-    private function oracleBest(array $variants, array $path, string $method): ?array
+    private function oracleBuckets(array $variants, array $path): array
     {
-        $best = null;
-        $bestKey = null;
-        $allowed = [];
+        $buckets = [];
         foreach ($variants as [$handler, $segs, $routeMethod]) {
             $params = $this->oracleMatch($segs, $path);
             if ($params === null) {
-                continue;
-            }
-            $allowed[$routeMethod] = true;
-            if ($routeMethod === 'GET') {
-                $allowed['HEAD'] = true;
-            }
-            if ($routeMethod !== $method && !($method === 'HEAD' && $routeMethod === 'GET')) {
                 continue;
             }
             $kinds = '';
             foreach ($segs as $s) {
                 $kinds .= match ($s['kind']) { 's' => 'a', 'p' => 'b', 'w' => 'c' };
             }
-            $key = [str_contains($kinds, 'c') ? 1 : 0, $kinds];
-            if ($bestKey === null || $key < $bestKey) {
-                $bestKey = $key;
-                $best = ['handler' => $handler, 'params' => $params];
+            $key = (str_contains($kinds, 'c') ? '1' : '0') . $kinds;
+            $buckets[$key][$routeMethod] = ['handler' => $handler, 'params' => $params];
+        }
+        ksort($buckets, SORT_STRING);
+        return $buckets;
+    }
+
+    private function oracleResolve(array $buckets, string $method): ?array
+    {
+        foreach ($buckets as $bucket) {
+            $route = $bucket[$method] ?? null;
+            if ($route === null && $method === 'HEAD') {
+                $route = $bucket['GET'] ?? null;
+            }
+            $route ??= $bucket['*'] ?? null;
+            if ($route !== null) {
+                return $route;
             }
         }
-        if ($best === null && $allowed !== []) {
-            return ['allowed' => array_keys($allowed)];
-        }
-        return $best;
+        return null;
     }
 }
