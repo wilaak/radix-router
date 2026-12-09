@@ -2,6 +2,10 @@
 
 Notable changes to this project goes here
 
+## [v3.7.3] - 09.12.2026
+
+- Fixed `list($path)` including routes that are unreachable from that path. (since v3.7.1) ([#18](https://github.com/wilaak/radix-router/issues/18))
+
 ## [v3.7.2] - 08.10.2026
 
 - Fixed literal segments ending in `?` (e.g. `/help?/:topic?`) being treated as optional and having their `?` stripped. (since v2.1.0) ([#15](https://github.com/wilaak/radix-router/issues/15))

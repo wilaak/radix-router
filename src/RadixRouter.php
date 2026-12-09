@@ -457,7 +457,12 @@ class RadixRouter
             return $route;
         }
 
-        $matchedRoutes = ($matchedRoutes ?? []) + $bucket;
+        if (!isset($matchedRoutes['*'])) {
+            if (isset($matchedRoutes['GET'])) {
+                unset($bucket['HEAD']);
+            }
+            $matchedRoutes = ($matchedRoutes ?? []) + $bucket;
+        }
         if ($segments === null) {
             goto TREE;
         }

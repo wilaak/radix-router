@@ -121,4 +121,53 @@ class IntrospectionTest extends RadixRouterTestCase
         $this->assertSame([], $router->list());
         $this->assertSame([], $router->list('/anything'));
     }
+
+    public function testListForPathOmitsRoutesShadowedByAnyMethod()
+    {
+        $router = new RadixRouter();
+        $router->add('*',      '/users/me',     'me');
+        $router->add('GET',    '/users/:id',    'show');
+        $router->add('HEAD',   '/users/:id',    'show_head');
+        $router->add('DELETE', '/users/:rest+', 'purge');
+
+        $this->assertSame('me', $router->lookup('GET', '/users/me')['handler']);
+        $this->assertSame('me', $router->lookup('DELETE', '/users/me')['handler']);
+        $this->assertEquals([
+            ['method' => '*', 'pattern' => '/users/me', 'handler' => 'me'],
+        ], $router->list('/users/me'));
+
+        $this->assertEquals([
+            ['method' => 'GET',    'pattern' => '/users/:id',    'handler' => 'show'],
+            ['method' => 'HEAD',   'pattern' => '/users/:id',    'handler' => 'show_head'],
+            ['method' => 'DELETE', 'pattern' => '/users/:rest+', 'handler' => 'purge'],
+        ], $router->list('/users/42'));
+    }
+
+    public function testListForPathKeepsLessSpecificAnyMethod()
+    {
+        $router = new RadixRouter();
+        $router->add('GET', '/files/readme', 'readme');
+        $router->add('*',   '/files/:path+', 'files');
+
+        $this->assertSame('files', $router->lookup('POST', '/files/readme')['handler']);
+        $this->assertEquals([
+            ['method' => 'GET', 'pattern' => '/files/readme', 'handler' => 'readme'],
+            ['method' => '*',   'pattern' => '/files/:path+', 'handler' => 'files'],
+        ], $router->list('/files/readme'));
+    }
+
+    public function testListForPathOmitsHeadShadowedByGet()
+    {
+        $router = new RadixRouter();
+        $router->add('GET',  '/docs/intro', 'intro');
+        $router->add('HEAD', '/docs/:page', 'page_head');
+        $router->add('POST', '/docs/:page', 'page_post');
+
+        $this->assertSame('intro', $router->lookup('HEAD', '/docs/intro')['handler']);
+        $this->assertEquals([
+            ['method' => 'GET',  'pattern' => '/docs/intro', 'handler' => 'intro'],
+            ['method' => 'POST', 'pattern' => '/docs/:page', 'handler' => 'page_post'],
+        ], $router->list('/docs/intro'));
+        $this->assertEqualsCanonicalizing(['GET', 'HEAD', 'POST'], $router->methods('/docs/intro'));
+    }
 }
