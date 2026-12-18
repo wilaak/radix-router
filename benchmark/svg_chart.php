@@ -105,11 +105,11 @@ function render_metric_svg(
     // Transparent background; violet bars with paler tints for later modes,
     // lighter violet and muted dark tints on dark.
     $out[] = '<style>'
-        . '.fg{fill:#18181B}.accent{fill:#7C3AED}'
-        . '.s0{fill:#7C3AED}.s1{fill:#C4B5FD}.s2{fill:#EDE9FE}'
+        . '.fg{fill:#18181B}.accent{fill:#5E4DB2}'
+        . '.s0{fill:#5E4DB2}.s1{fill:#CFC8EE}.s2{fill:#E9E6F7}'
         . '.bar{shape-rendering:crispEdges}.div{stroke:#E4E4E7;stroke-width:1}.tick{fill:#71717A}'
-        . '@media(prefers-color-scheme:dark){.fg{fill:#E4E4E7}.accent{fill:#A78BFA}'
-        . '.s0{fill:#A78BFA}.s1{fill:#3B2F6B}.s2{fill:#2A2250}.div{stroke:#3F3F46}.tick{fill:#A1A1AA}}'
+        . '@media(prefers-color-scheme:dark){.fg{fill:#E4E4E7}.accent{fill:#A99DE6}'
+        . '.s0{fill:#A99DE6}.s1{fill:#3A3466}.s2{fill:#2B274B}.div{stroke:#3F3F46}.tick{fill:#A1A1AA}}'
         . '</style>';
 
     if ($title !== '') {
