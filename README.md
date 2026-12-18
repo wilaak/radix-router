@@ -325,7 +325,8 @@ Each path gets 1-3 HTTP methods, lookups follow a Zipf-like distribution, so a f
 - AMD Ryzen AI 7 PRO 350 w/ Radeon 860M
 - Seed: 42
 
-`RadixRouter 3.7` is the current stable release. `RadixRouter DART` is the v3.8 preview, which you can try with `composer require wilaak/radix-router:^3.8@beta`.
+> [!NOTE]   
+>  `RadixRouter DART` is the v3.8 preview, which you can try with `composer require wilaak/radix-router:^3.8@beta`.
 
 ---
 
