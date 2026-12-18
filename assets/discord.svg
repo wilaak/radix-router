@@ -1,58 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 910 586" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
-<style>.fg{fill:#000000}.accent{fill:#000000}.s0{fill:#000000}.s1{fill:#9A9A9A}.s2{fill:#CFCFCF}.bar{shape-rendering:crispEdges}.div{stroke:#D9D9D9;stroke-width:1}.tick{fill:#6B6B6B}@media(prefers-color-scheme:dark){.fg{fill:#E6E6E6}.accent{fill:#FFFFFF}.s0{fill:#FFFFFF}.s1{fill:#8A8A8A}.s2{fill:#4D4D4D}.div{stroke:#3A3A3A}.tick{fill:#A0A0A0}}</style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 586" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<style>.fg{fill:#18181B}.accent{fill:#7C3AED}.s0{fill:#7C3AED}.s1{fill:#C4B5FD}.s2{fill:#EDE9FE}.bar{shape-rendering:crispEdges}.div{stroke:#E4E4E7;stroke-width:1}.tick{fill:#71717A}@media(prefers-color-scheme:dark){.fg{fill:#E4E4E7}.accent{fill:#A78BFA}.s0{fill:#A78BFA}.s1{fill:#3B2F6B}.s2{fill:#2A2250}.div{stroke:#3F3F46}.tick{fill:#A1A1AA}}</style>
 <text class="accent" x="20" y="30" font-size="14" font-weight="600">Route list: discord (135 routes)</text>
 <rect class="s0" x="20" y="44" width="14" height="14"/>
 <text class="fg" x="40" y="56" font-size="12">JIT=tracing</text>
 <rect class="s1" x="160" y="44" width="14" height="14"/>
 <text class="fg" x="180" y="56" font-size="12">JIT=off</text>
-<text class="tick" x="190.00" y="86.0" text-anchor="middle" font-size="11">0</text>
-<line class="div" x1="330.00" y1="91.0" x2="330.00" y2="574.0"/>
-<text class="tick" x="330.00" y="86.0" text-anchor="middle" font-size="11">2M</text>
-<line class="div" x1="470.00" y1="91.0" x2="470.00" y2="574.0"/>
-<text class="tick" x="470.00" y="86.0" text-anchor="middle" font-size="11">4M</text>
-<line class="div" x1="610.00" y1="91.0" x2="610.00" y2="574.0"/>
-<text class="tick" x="610.00" y="86.0" text-anchor="middle" font-size="11">6M</text>
-<line class="div" x1="750.00" y1="91.0" x2="750.00" y2="574.0"/>
-<text class="tick" x="750.00" y="86.0" text-anchor="middle" font-size="11">8M</text>
-<line class="div" x1="190" y1="91.0" x2="190" y2="574.0"/>
-<text class="fg" x="178" y="123.5" text-anchor="end" font-size="12">radixrouter dart (cached)</text>
-<rect class="bar s0" x="190" y="98.0" width="512.09" height="18"/>
-<text class="fg" x="762" y="111.0" font-size="11">7.32M/s  (137 ns/op)</text>
-<rect class="bar s1" x="190" y="122.0" width="192.84" height="18"/>
-<text class="fg" x="762" y="135.0" font-size="11">2.75M/s  (363 ns/op)</text>
-<text class="fg" x="178" y="185.5" text-anchor="end" font-size="12">radixrouter dart</text>
-<rect class="bar s0" x="190" y="160.0" width="504.31" height="18"/>
-<text class="fg" x="762" y="173.0" font-size="11">7.20M/s  (139 ns/op)</text>
-<rect class="bar s1" x="190" y="184.0" width="186.38" height="18"/>
-<text class="fg" x="762" y="197.0" font-size="11">2.66M/s  (376 ns/op)</text>
-<text class="fg" x="178" y="247.5" text-anchor="end" font-size="12">radixrouter 3.7 (cached)</text>
-<rect class="bar s0" x="190" y="222.0" width="341.56" height="18"/>
-<text class="fg" x="762" y="235.0" font-size="11">4.88M/s  (205 ns/op)</text>
-<rect class="bar s1" x="190" y="246.0" width="205.97" height="18"/>
-<text class="fg" x="762" y="259.0" font-size="11">2.94M/s  (340 ns/op)</text>
-<text class="fg" x="178" y="309.5" text-anchor="end" font-size="12">radixrouter 3.7</text>
-<rect class="bar s0" x="190" y="284.0" width="310.13" height="18"/>
-<text class="fg" x="762" y="297.0" font-size="11">4.43M/s  (226 ns/op)</text>
-<rect class="bar s1" x="190" y="308.0" width="189.15" height="18"/>
-<text class="fg" x="762" y="321.0" font-size="11">2.70M/s  (370 ns/op)</text>
-<text class="fg" x="178" y="371.5" text-anchor="end" font-size="12">symfony (cached)</text>
-<rect class="bar s0" x="190" y="346.0" width="162.23" height="18"/>
-<text class="fg" x="762" y="359.0" font-size="11">2.32M/s  (431 ns/op)</text>
-<rect class="bar s1" x="190" y="370.0" width="106.91" height="18"/>
-<text class="fg" x="762" y="383.0" font-size="11">1.53M/s  (655 ns/op)</text>
-<text class="fg" x="178" y="433.5" text-anchor="end" font-size="12">fastroute (cached)</text>
-<rect class="bar s0" x="190" y="408.0" width="141.65" height="18"/>
-<text class="fg" x="762" y="421.0" font-size="11">2.02M/s  (494 ns/op)</text>
-<rect class="bar s1" x="190" y="432.0" width="116.97" height="18"/>
-<text class="fg" x="762" y="445.0" font-size="11">1.67M/s  (598 ns/op)</text>
-<text class="fg" x="178" y="495.5" text-anchor="end" font-size="12">symfony</text>
-<rect class="bar s0" x="190" y="470.0" width="125.31" height="18"/>
-<text class="fg" x="762" y="483.0" font-size="11">1.79M/s  (559 ns/op)</text>
-<rect class="bar s1" x="190" y="494.0" width="89.19" height="18"/>
-<text class="fg" x="762" y="507.0" font-size="11">1.27M/s  (785 ns/op)</text>
-<text class="fg" x="178" y="557.5" text-anchor="end" font-size="12">fastroute</text>
-<rect class="bar s0" x="190" y="532.0" width="119.48" height="18"/>
-<text class="fg" x="762" y="545.0" font-size="11">1.71M/s  (586 ns/op)</text>
-<rect class="bar s1" x="190" y="556.0" width="99.73" height="18"/>
-<text class="fg" x="762" y="569.0" font-size="11">1.42M/s  (702 ns/op)</text>
+<text class="tick" x="200.00" y="86.0" text-anchor="middle" font-size="11">0</text>
+<line class="div" x1="340.00" y1="91.0" x2="340.00" y2="574.0"/>
+<text class="tick" x="340.00" y="86.0" text-anchor="middle" font-size="11">2M</text>
+<line class="div" x1="480.00" y1="91.0" x2="480.00" y2="574.0"/>
+<text class="tick" x="480.00" y="86.0" text-anchor="middle" font-size="11">4M</text>
+<line class="div" x1="620.00" y1="91.0" x2="620.00" y2="574.0"/>
+<text class="tick" x="620.00" y="86.0" text-anchor="middle" font-size="11">6M</text>
+<line class="div" x1="760.00" y1="91.0" x2="760.00" y2="574.0"/>
+<text class="tick" x="760.00" y="86.0" text-anchor="middle" font-size="11">8M</text>
+<line class="div" x1="200" y1="91.0" x2="200" y2="574.0"/>
+<text class="fg" x="188" y="123.5" text-anchor="end" font-size="12">RadixRouter DART (cached)</text>
+<rect class="bar s0" x="200" y="98.0" width="512.09" height="18"/>
+<text class="fg" x="772" y="111.0" font-size="11">7.32M/s  (137 ns/op)</text>
+<rect class="bar s1" x="200" y="122.0" width="192.84" height="18"/>
+<text class="fg" x="772" y="135.0" font-size="11">2.75M/s  (363 ns/op)</text>
+<text class="fg" x="188" y="185.5" text-anchor="end" font-size="12">RadixRouter DART</text>
+<rect class="bar s0" x="200" y="160.0" width="504.31" height="18"/>
+<text class="fg" x="772" y="173.0" font-size="11">7.20M/s  (139 ns/op)</text>
+<rect class="bar s1" x="200" y="184.0" width="186.38" height="18"/>
+<text class="fg" x="772" y="197.0" font-size="11">2.66M/s  (376 ns/op)</text>
+<text class="fg" x="188" y="247.5" text-anchor="end" font-size="12">RadixRouter 3.7 (cached)</text>
+<rect class="bar s0" x="200" y="222.0" width="341.56" height="18"/>
+<text class="fg" x="772" y="235.0" font-size="11">4.88M/s  (205 ns/op)</text>
+<rect class="bar s1" x="200" y="246.0" width="205.97" height="18"/>
+<text class="fg" x="772" y="259.0" font-size="11">2.94M/s  (340 ns/op)</text>
+<text class="fg" x="188" y="309.5" text-anchor="end" font-size="12">RadixRouter 3.7</text>
+<rect class="bar s0" x="200" y="284.0" width="310.13" height="18"/>
+<text class="fg" x="772" y="297.0" font-size="11">4.43M/s  (226 ns/op)</text>
+<rect class="bar s1" x="200" y="308.0" width="189.15" height="18"/>
+<text class="fg" x="772" y="321.0" font-size="11">2.70M/s  (370 ns/op)</text>
+<text class="fg" x="188" y="371.5" text-anchor="end" font-size="12">Symfony (cached)</text>
+<rect class="bar s0" x="200" y="346.0" width="162.23" height="18"/>
+<text class="fg" x="772" y="359.0" font-size="11">2.32M/s  (431 ns/op)</text>
+<rect class="bar s1" x="200" y="370.0" width="106.91" height="18"/>
+<text class="fg" x="772" y="383.0" font-size="11">1.53M/s  (655 ns/op)</text>
+<text class="fg" x="188" y="433.5" text-anchor="end" font-size="12">FastRoute (cached)</text>
+<rect class="bar s0" x="200" y="408.0" width="141.65" height="18"/>
+<text class="fg" x="772" y="421.0" font-size="11">2.02M/s  (494 ns/op)</text>
+<rect class="bar s1" x="200" y="432.0" width="116.97" height="18"/>
+<text class="fg" x="772" y="445.0" font-size="11">1.67M/s  (598 ns/op)</text>
+<text class="fg" x="188" y="495.5" text-anchor="end" font-size="12">Symfony</text>
+<rect class="bar s0" x="200" y="470.0" width="125.31" height="18"/>
+<text class="fg" x="772" y="483.0" font-size="11">1.79M/s  (559 ns/op)</text>
+<rect class="bar s1" x="200" y="494.0" width="89.19" height="18"/>
+<text class="fg" x="772" y="507.0" font-size="11">1.27M/s  (785 ns/op)</text>
+<text class="fg" x="188" y="557.5" text-anchor="end" font-size="12">FastRoute</text>
+<rect class="bar s0" x="200" y="532.0" width="119.48" height="18"/>
+<text class="fg" x="772" y="545.0" font-size="11">1.71M/s  (586 ns/op)</text>
+<rect class="bar s1" x="200" y="556.0" width="99.73" height="18"/>
+<text class="fg" x="772" y="569.0" font-size="11">1.42M/s  (702 ns/op)</text>
 </svg>

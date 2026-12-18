@@ -68,7 +68,7 @@ function render_metric_svg(
         }
     }
 
-    $left    = 190;
+    $left    = 200;
     $right   = 160;
     $chart_w = 560;
     $width   = $left + $chart_w + $right;
@@ -102,14 +102,14 @@ function render_metric_svg(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" font-family="system-ui, -apple-system, \'Segoe UI\', sans-serif">',
         $width, $height
     );
-    // Transparent background; text, bars and gridlines are black and gray on
-    // light, white and gray on dark.
+    // Transparent background; violet bars with paler tints for later modes,
+    // lighter violet and muted dark tints on dark.
     $out[] = '<style>'
-        . '.fg{fill:#000000}.accent{fill:#000000}'
-        . '.s0{fill:#000000}.s1{fill:#9A9A9A}.s2{fill:#CFCFCF}'
-        . '.bar{shape-rendering:crispEdges}.div{stroke:#D9D9D9;stroke-width:1}.tick{fill:#6B6B6B}'
-        . '@media(prefers-color-scheme:dark){.fg{fill:#E6E6E6}.accent{fill:#FFFFFF}'
-        . '.s0{fill:#FFFFFF}.s1{fill:#8A8A8A}.s2{fill:#4D4D4D}.div{stroke:#3A3A3A}.tick{fill:#A0A0A0}}'
+        . '.fg{fill:#18181B}.accent{fill:#7C3AED}'
+        . '.s0{fill:#7C3AED}.s1{fill:#C4B5FD}.s2{fill:#EDE9FE}'
+        . '.bar{shape-rendering:crispEdges}.div{stroke:#E4E4E7;stroke-width:1}.tick{fill:#71717A}'
+        . '@media(prefers-color-scheme:dark){.fg{fill:#E4E4E7}.accent{fill:#A78BFA}'
+        . '.s0{fill:#A78BFA}.s1{fill:#3B2F6B}.s2{fill:#2A2250}.div{stroke:#3F3F46}.tick{fill:#A1A1AA}}'
         . '</style>';
 
     if ($title !== '') {
@@ -151,7 +151,7 @@ function render_metric_svg(
 
         $cluster_h = count($cluster['rows']) * $row_h - $bar_gap;
         $out[] = sprintf('<text class="fg" x="%d" y="%.1f" text-anchor="end" font-size="12">%s</text>',
-            $left - 12, $y + $cluster_h / 2 + 4.5, $esc(strtolower($cluster['router'])));
+            $left - 12, $y + $cluster_h / 2 + 4.5, $esc($cluster['router']));
 
         foreach ($cluster['rows'] as $r) {
             $color = $palette[$modes[$r['mode']] % count($palette)];
