@@ -14,46 +14,93 @@ class RadixRouter
 {
     /**
      * Dynamic routes
-     * 
-     * WARNING: Structure might change in a future stable release.
+     *
+     * WARNING: Structure might change in a future release.
      * Do not rely on the internal format of this property without locking your version first.
+     *
+     * @var array<int, mixed>
      */
-    public array $tree = self::TREE_NODE;
+    public $tree = self::TREE;
 
     /**
      * Static routes
-     * 
-     * WARNING: Structure might change in a future stable release.
+     *
+     * WARNING: Structure might change in a future release.
      * Do not rely on the internal format of this property without locking your version first.
+     *
+     * @var array<string, int>
      */
-    public array $static = [];
+    public $static = [];
 
     /**
      * List of allowed HTTP methods during registration.
-     * 
+     *
      * NOTE: Methods added must be uppercase.
      */
     public array $allowedMethods = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD', 'QUERY'];
 
-    private const TREE_LITERAL  = 0; // literal segment => node
-    private const TREE_PARAM    = 1; // /:path
-    private const TREE_WILDCARD = 2; // /:path+, /:path* uses this and TREE_EPSILON
-    private const TREE_ACCEPT   = 3; // method => result, pattern ends here
-    private const TREE_EPSILON  = 4; // method => result, /:path* matched nothing
+    private const TREE_SLOTS           = 0;
+    private const TREE_TABLE           = 1;
+    private const TREE_FREE_FROM       = 2;
+    private const TREE_STATIC_LENGTHS  = 3;
+    private const TREE_PARAMETER_NAMES = 4;
 
-    private const TREE_NODE = [
-        self::TREE_LITERAL  => null,
-        self::TREE_PARAM    => null,
-        self::TREE_WILDCARD => null,
-        self::TREE_ACCEPT   => null,
-        self::TREE_EPSILON  => null,
+    private const TREE = [
+        self::TREE_SLOTS => [
+            2 << self::NODE_SHIFT,
+            3 << self::NODE_SHIFT,
+            1 << self::TEXT_SHIFT,
+            1 << self::TEXT_SHIFT,
+        ],
+        self::TREE_TABLE           => [0, '/'],
+        self::TREE_FREE_FROM       => 4,
+        self::TREE_STATIC_LENGTHS  => [],
+        self::TREE_PARAMETER_NAMES => [],
     ];
 
+    private const ROOT_PLAIN    = 0;
+    private const ROOT_WILDCARD = 1;
+
+    private const LENGTH_KEY    = 256;
+    private const KEY_MASK      = (self::LENGTH_KEY << 1) - 1;
+    private const FLAG_FORK     = self::KEY_MASK + 1;
+    private const FLAG_ROUTE    = self::FLAG_FORK << 1;
+    private const FLAG_WILDCARD = self::FLAG_FORK << 2;
+    private const FLAG_EDGES    = self::FLAG_FORK << 3;
+    private const NODE_SHIFT    = 13;
+    private const TEXT_SHIFT    = 36;
+    private const SKIP_SHIFT    = self::TEXT_SHIFT;
+    private const NODE_MASK     = (1 << (self::TEXT_SHIFT - self::NODE_SHIFT)) - 1;
+    private const NODE_BITS     = self::NODE_MASK << self::NODE_SHIFT;
+    private const BELOW_TEXT    = (1 << self::TEXT_SHIFT) - 1;
+
+    private const TEXT_LINK_WILDCARD = 1;
+    private const TEXT_LINK_ROUTE    = 2;
+    private const ROUTE_LINK_NEXT    = 1;
+    private const ROUTE_RESULT       = 2;
+    private const ROUTE_PARAMETERS   = 3;
+
+    private const END_BITS           = 12;
+    private const END_MASK           = (1 << self::END_BITS) - 1;
+    private const END_BITS_OF_THREE  = 3 * self::END_BITS;
+
+    private const FORK_NODE_SHIFT    = 1;
+    private const CURSOR_SHIFT       = self::FORK_NODE_SHIFT + self::TEXT_SHIFT - self::NODE_SHIFT;
+    private const FORK_WILDCARD_ONLY = 1;
+
+    private const SEARCH_WINDOW      = 1024;
+
     /**
-     * Forks deeper than this are never retried but most route trees never get there.
-     * Just be warned!!
+     * @throws \RuntimeException If PHP integers are not 64-bit.
      */
-    private const BACKTRACK_DEPTH_MAX = \PHP_INT_SIZE * 4;
+    public function __construct()
+    {
+        if (\PHP_INT_SIZE !== 8) {
+            throw new \RuntimeException('RadixRouter requires a 64-bit build of PHP.');
+        }
+
+        $this->tree[self::TREE_SLOTS] = \array_pad($this->tree[self::TREE_SLOTS], self::TREE[self::TREE_FREE_FROM] + self::KEY_MASK, 0);
+    }
 
     /**
      * Add a route for one or more HTTP methods and a given pattern.
@@ -63,6 +110,7 @@ class RadixRouter
      * @param mixed $handler Handler to associate with the route.
      *
      * @throws \InvalidArgumentException On invalid method, pattern, or route conflict.
+     * @throws \OverflowException If the trie has no room left for the route.
      */
     public function add(string|array $methods, string $pattern, mixed $handler): self
     {
@@ -76,7 +124,8 @@ class RadixRouter
         }
 
         $validMethods = [];
-        $routePaths = [];
+        $shapes = [];
+        $shapeEnds = [];
 
         foreach ((array) $methods as $method) {
             $method = \strtoupper($method);
@@ -87,27 +136,33 @@ class RadixRouter
                 );
             }
 
-            if ($routePaths === []) {
-                $routePaths = $this->expandPattern($method, $pattern);
-            }
-
-            $isDuplicateMethod = \in_array($method, $validMethods, true);
-            if ($isDuplicateMethod) {
-                throw new \InvalidArgumentException(
-                    "Route Conflict: [{$method}] '{$pattern}': Path is already registered"
-                );
-            }
-
-            foreach ($routePaths as $routePath) {
-                $registeredRoutes = $this->registeredRoutes($routePath);
-                $isPathTaken = isset($registeredRoutes[$method]);
-                if (!$isPathTaken) {
-                    continue;
+            $isFirstMethod = $shapes === [];
+            if ($isFirstMethod) {
+                $shapes = $this->addExpandPatternToShapes($method, $pattern);
+                foreach ($shapes as [$shape, $parameters]) {
+                    $isStatic = $parameters === [];
+                    $shapeEnds[] = $isStatic ? [] : $this->addReachShape($shape, false);
                 }
+            }
 
-                $conflictingPattern = $registeredRoutes[$method]['pattern'];
-                $isSamePattern = $conflictingPattern === $pattern;
-                $conflictDetail = $isSamePattern ? '' : " (conflicts with '{$conflictingPattern}')";
+            $isGivenTwice = \in_array($method, $validMethods, true);
+            $conflictingPattern = $isGivenTwice ? $pattern : null;
+
+            foreach ($shapes as $i => [$shape, $parameters]) {
+                $isInTrie = $shapeEnds[$i] !== [];
+                $firstRoute = $isInTrie
+                    ? $this->tree[self::TREE_TABLE][$shapeEnds[$i][0]]
+                    : $this->static[$shape] ?? 0;
+
+                $conflictingRoute = $this->collectRoutesByMethod($firstRoute)[$method] ?? 0;
+                if ($conflictingRoute !== 0) {
+                    $resultIndex = $this->tree[self::TREE_TABLE][$conflictingRoute + self::ROUTE_RESULT];
+                    $conflictingPattern ??= $this->tree[$resultIndex]['pattern'];
+                }
+            }
+
+            if ($conflictingPattern !== null) {
+                $conflictDetail = $conflictingPattern === $pattern ? '' : " (conflicts with '{$conflictingPattern}')";
                 throw new \InvalidArgumentException(
                     "Route Conflict: [{$method}] '{$pattern}': Path is already registered{$conflictDetail}"
                 );
@@ -116,78 +171,58 @@ class RadixRouter
             $validMethods[] = $method;
         }
 
-        foreach ($routePaths as $routePath) {
-            $route = [
-                'code' => 200,
-                'handler' => $handler,
-                'params' => [],
-                'pattern' => $pattern
-            ];
-
-            $isStaticPath = \is_string($routePath);
-            if ($isStaticPath) {
-                foreach ($validMethods as $method) {
-                    $this->static[$routePath][$method] = $route;
-                }
+        foreach ($shapes as $i => [$shape, $parameters]) {
+            $isStatic = $parameters === [];
+            if ($isStatic) {
+                $this->addStaticRoutes($shape, $validMethods, $handler, $pattern);
                 continue;
             }
 
-            $node = &$this->tree;
-            $targetSlot = self::TREE_ACCEPT;
-            foreach ($routePath as $i => [$kind, $name]) {
-                if ($kind === self::TREE_LITERAL) {
-                    $node = &$node[self::TREE_LITERAL][$name];
-                    $node ??= self::TREE_NODE;
-                    continue;
-                }
-
-                $isWildcard = $kind !== self::TREE_PARAM;
-                $route['params'][$name] = $isWildcard ? ~$i : $i;
-
-                $matchesZeroSegments = $kind === self::TREE_EPSILON;
-                if ($matchesZeroSegments) {
-                    $targetSlot = self::TREE_EPSILON;
-                    break;
-                }
-                $node = &$node[$kind];
-                $node ??= self::TREE_NODE;
-            }
-
-            foreach ($validMethods as $method) {
-                $node[$targetSlot][$method] = $route;
-            }
+            $isInTrie = $shapeEnds[$i] !== [];
+            [$firstRouteLink, $literalLengths] = $isInTrie ? $shapeEnds[$i] : $this->addReachShape($shape, true);
+            $this->addAppendRoutes($firstRouteLink, $literalLengths, \array_keys($parameters), $validMethods, $handler, $pattern);
         }
+
         return $this;
     }
 
-    private function expandPattern(string $method, string $pattern): array
+    private function addStaticRoutes(string $path, array $methods, mixed $handler, string $pattern): void
+    {
+        $pathLength = \strlen($path);
+        $this->tree[self::TREE_STATIC_LENGTHS] = \array_pad($this->tree[self::TREE_STATIC_LENGTHS], $pathLength + 1, null);
+        $this->tree[self::TREE_STATIC_LENGTHS][$pathLength] = true;
+
+        $hasRoutes = isset($this->static[$path]);
+        $nextRouteLink = $hasRoutes ? $this->static[$path] + self::ROUTE_LINK_NEXT : 0;
+        if (!$hasRoutes) {
+            $this->static[$path] = \count($this->tree[self::TREE_TABLE]);
+        }
+
+        $this->addAppendRoutes($nextRouteLink, [], [], $methods, $handler, $pattern);
+    }
+
+    private function addExpandPatternToShapes(string $method, string $pattern): array
     {
         if (\str_contains($pattern, '//')) {
             throw new \InvalidArgumentException(
                 "Invalid Pattern: [{$method}] '{$pattern}': Empty segments are not allowed (e.g., '//')"
             );
         }
-        $trimmedPattern = \rtrim($pattern, '/');
 
-        $hasNoParams = !\str_contains($pattern, '/:');
-        if ($hasNoParams) {
-            return [$trimmedPattern];
-        }
-
-        $segments = \explode('/', \substr($trimmedPattern, 1));
-        $routePaths = [];
-        $paramNames = [];
-        $steps = [];
+        $segments = \explode('/', \substr(\rtrim($pattern, '/'), 1));
+        $shapes = [];
+        $shape = '';
+        $parameters = [];
 
         foreach ($segments as $i => $segment) {
-            $isParam = \str_starts_with($segment, ':');
-            $isOptional = $isParam && \str_ends_with($segment, '?');
-            $isWildcard = $isParam && (
+            $isParameter = \str_starts_with($segment, ':');
+            $isOptional = $isParameter && \str_ends_with($segment, '?');
+            $isWildcard = $isParameter && (
                 \str_ends_with($segment, '*') || \str_ends_with($segment, '+')
             );
-            $matchesZeroSegments = $isParam && \str_ends_with($segment, '*');
+            $matchesZeroSegments = $isParameter && \str_ends_with($segment, '*');
 
-            $followsOptional = $routePaths !== [];
+            $followsOptional = $shapes !== [];
             if ($followsOptional && !$isOptional) {
                 throw new \InvalidArgumentException(
                     "Invalid Pattern: [{$method}] '{$pattern}': Optional parameters are only allowed in the last trailing segments"
@@ -195,74 +230,40 @@ class RadixRouter
             }
 
             if ($isOptional) {
-                $prefixHasParams = $paramNames !== [];
-                if ($prefixHasParams) {
-                    $routePaths[] = $steps;
-                } else {
-                    $prefixPattern = '/' . \implode('/', \array_slice($segments, 0, $i));
-                    $routePaths[] = \rtrim($prefixPattern, '/');
-                }
+                $shapes[] = [$shape ?: '/', $parameters];
             }
-            if (!$isParam) {
-                $steps[] = [self::TREE_LITERAL, $segment];
+            if (!$isParameter) {
+                $shape .= "/{$segment}";
                 continue;
             }
 
             $hasModifier = $isOptional || $isWildcard;
-            $paramName = $hasModifier ? \substr($segment, 1, -1) : \substr($segment, 1);
-            if (!\preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $paramName)) {
+            $parameterName = $hasModifier ? \substr($segment, 1, -1) : \substr($segment, 1);
+            if (!\preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $parameterName)) {
                 throw new \InvalidArgumentException(
                     "Invalid Pattern: [{$method}] '{$pattern}': "
-                        . "Parameter name '{$paramName}' must start with a letter or underscore and contain only letters, digits, or underscores"
+                        . "Parameter name '{$parameterName}' must start with a letter or underscore and contain only letters, digits, or underscores"
                 );
             }
-            if (isset($paramNames[$paramName])) {
+            if (isset($parameters[$parameterName])) {
                 throw new \InvalidArgumentException(
-                    "Invalid Pattern: [{$method}] '{$pattern}': Parameter name '{$paramName}' cannot be used more than once"
+                    "Invalid Pattern: [{$method}] '{$pattern}': Parameter name '{$parameterName}' cannot be used more than once"
                 );
             }
-            $isLast = $i === \count($segments) - 1;
-            if ($isWildcard && !$isLast) {
+            $isLastSegment = $i === \count($segments) - 1;
+            if ($isWildcard && !$isLastSegment) {
                 throw new \InvalidArgumentException(
                     "Invalid Pattern: [{$method}] '{$pattern}': Wildcard parameters are only allowed as the last segment"
                 );
             }
-            $paramNames[$paramName] = true;
+            $parameters[$parameterName] = '';
             if ($matchesZeroSegments) {
-                $routePaths[] = [...$steps, [self::TREE_EPSILON, $paramName]];
+                $shapes[] = ["{$shape}/:*", $parameters];
             }
-            $steps[] = [$isWildcard ? self::TREE_WILDCARD : self::TREE_PARAM, $paramName];
+            $shape .= $isWildcard ? '/:+' : '/:';
         }
-        $routePaths[] = $steps;
-        return $routePaths;
-    }
-
-    private function registeredRoutes(string|array $routePath): array
-    {
-        $isStaticPath = \is_string($routePath);
-        if ($isStaticPath) {
-            return $this->static[$routePath] ?? [];
-        }
-
-        $node = $this->tree;
-        foreach ($routePath as [$kind, $name]) {
-            $matchesZeroSegments = $kind === self::TREE_EPSILON;
-            if ($matchesZeroSegments) {
-                return $node[self::TREE_EPSILON] ?? [];
-            }
-
-            if ($kind === self::TREE_LITERAL) {
-                $node = $node[self::TREE_LITERAL][$name] ?? null;
-            } else {
-                $node = $node[$kind];
-            }
-
-            $isMissing = $node === null;
-            if ($isMissing) {
-                return [];
-            }
-        }
-        return $node[self::TREE_ACCEPT] ?? [];
+        $shapes[] = [$shape, $parameters];
+        return $shapes;
     }
 
     /**
@@ -274,52 +275,39 @@ class RadixRouter
     public function list(?string $path = null): array
     {
         if ($path !== null) {
-            $result = $this->lookup('*', $path);
-            if ($result['code'] !== 405) {
-                return [];
-            }
-            $routes = [];
-            foreach ($result['_routes'] as $method => $route) {
-                $routes[] = [
-                    'method'  => $method,
-                    'pattern' => $route['pattern'],
-                    'handler' => $route['handler'],
-                ];
-            }
-            return $routes;
+            $routesByMethod = $this->lookup('*', $path)['_routes'] ?? [];
+            return $this->listDescribeRoutes($routesByMethod);
         }
 
-        $buckets = \array_values($this->static);
-
-        $queue = [$this->tree];
-        for ($i = 0; $i < \count($queue); $i++) {
-            $node = $queue[$i];
-            if ($node[self::TREE_ACCEPT] !== null) {
-                $buckets[] = $node[self::TREE_ACCEPT];
-            }
-            foreach (($node[self::TREE_LITERAL] ?? []) as $child) {
-                $queue[] = $child;
-            }
-            foreach ([self::TREE_WILDCARD, self::TREE_PARAM] as $kind) {
-                if ($node[$kind] !== null) {
-                    $queue[] = $node[$kind];
-                }
+        $firstRoutes = \array_values($this->static);
+        foreach ($this->tree[self::TREE_SLOTS] as $slot) {
+            $isRecordWhereRoutesEnd = ($slot & (self::FLAG_ROUTE | self::FLAG_WILDCARD)) !== 0;
+            if ($isRecordWhereRoutesEnd) {
+                $text = $slot >> self::TEXT_SHIFT;
+                $firstRoutes[] = $this->tree[self::TREE_TABLE][$text + self::TEXT_LINK_WILDCARD];
+                $firstRoutes[] = $this->tree[self::TREE_TABLE][$text + self::TEXT_LINK_ROUTE];
             }
         }
 
         $routes = [];
-        foreach ($buckets as $bucket) {
-            foreach ($bucket as $method => $route) {
-                $routes[] = [
-                    'method'  => $method,
-                    'pattern' => $route['pattern'],
-                    'handler' => $route['handler'],
-                ];
-            }
+        foreach ($firstRoutes as $firstRoute) {
+            $routesByMethod = $this->collectRoutesByMethod($firstRoute);
+            \array_push($routes, ...$this->listDescribeRoutes($routesByMethod));
         }
 
-        $routes = \array_values(\array_unique($routes, \SORT_REGULAR));
-        \usort($routes, fn(array $a, array $b): int => [$a['pattern'], $a['method']] <=> [$b['pattern'], $b['method']]);
+        $uniqueRoutes = \array_values(\array_unique($routes, \SORT_REGULAR));
+        \usort($uniqueRoutes, fn(array $a, array $b): int => [$a['pattern'], $a['method']] <=> [$b['pattern'], $b['method']]);
+        return $uniqueRoutes;
+    }
+
+    private function listDescribeRoutes(array $routesByMethod): array
+    {
+        $routes = [];
+        foreach ($routesByMethod as $method => $route) {
+            $resultIndex = $this->tree[self::TREE_TABLE][$route + self::ROUTE_RESULT];
+            $result = $this->tree[$resultIndex];
+            $routes[] = ['method' => $method, 'pattern' => $result['pattern'], 'handler' => $result['handler']];
+        }
         return $routes;
     }
 
@@ -353,119 +341,498 @@ class RadixRouter
      */
     public function lookup(string $method, string $path): array
     {
-        if ($path !== '') {
-            if ($path[0] !== '/') {
-                $path = '/' . $path;
-            }
-            if ($path[-1] === '/') {
-                $path = \rtrim($path, '/');
+        // This indirection is here because the tracing JIT fucks up without it for now
+        return $this->lookupMatchPath($method, $path);
+    }
+
+    private function lookupMatchPath(string $method, string $path): array
+    {
+        $routesOfOtherMethods = [];
+        $pathLength = \strlen($path);
+        $table = $this->tree[self::TREE_TABLE];
+        $parameterEndsFit = $pathLength <= self::END_MASK;
+        $parameterEnds = 0;
+
+        if (isset($this->tree[self::TREE_STATIC_LENGTHS][$pathLength]) && isset($this->static[$path])) {
+            $route = (int) $this->static[$path];
+            do {
+                if ($table[$route] === $method) {
+                    goto FOUND;
+                }
+                $route = (int) $table[$route + self::ROUTE_LINK_NEXT];
+            } while ($route !== 0);
+
+            $routesOfOtherMethods = $this->collectRoutesByMethod((int) $this->static[$path]);
+            $route = self::lookupFallbackRouteForMethod($routesOfOtherMethods, $method);
+            if ($route !== 0) {
+                goto FOUND;
             }
         }
 
-        $matchedRoutes = null;
-        $segments = null;
+        $slots = $this->tree[self::TREE_SLOTS];
+        $rootIndex = self::ROOT_PLAIN;
+        $lengthEdgeOrigin = 0;
+        $fork = 0;
+        $earlierForks = [];
 
-        $bucket = $this->static[$path] ?? null;
-        if (isset($bucket)) {
-            goto DISPATCH;
-        }
+        START:
+        $rootSlot = (int) $slots[$rootIndex];
+        $node = ($rootSlot >> self::NODE_SHIFT) & self::NODE_MASK;
+        $incomingFlags = $rootSlot & (self::FLAG_FORK | self::FLAG_EDGES);
+        $cursor = 1;
+        $parameterEnds = 0;
 
-        TREE:
-        $segments = $path !== '' ? \explode('/', \substr($path, 1)) : [];
-        $segmentCount = \count($segments);
-        $wildcardPass = false;
-        $backtrackMask = 0;
+        while (true) {
+            while (($incomingFlags & self::FLAG_EDGES) !== 0 && $cursor < $pathLength) {
+                $key = \ord($path[$cursor]) + 1;
+                $edge = (int) $slots[$node + $key];
 
-        WALK:
-        $node = $this->tree;
-        $backtrackDepth = 0;
-        for ($i = 0; $i < $segmentCount; $i++) {
-            $segment = $segments[$i];
-            $wildcardNode = $wildcardPass ? $node[self::TREE_WILDCARD] : null;
-            $backtrackBranch = 0;
-
-            if (($child = $node[self::TREE_LITERAL][$segment] ?? null) !== null) {
-                if ($node[self::TREE_PARAM] === null && $wildcardNode === null) {
-                    $node = $child;
-                    continue;
+                if (($edge & self::KEY_MASK) !== $key) {
+                    break;
                 }
-                $backtrackBranch = ($backtrackMask >> ($backtrackDepth++ << 1)) & 3;
-                if ($backtrackBranch === 0) {
-                    $node = $child;
-                    continue;
+
+                if (($incomingFlags & self::FLAG_FORK) !== 0) {
+                    if ($fork !== 0) {
+                        $earlierForks[] = $fork;
+                    }
+                    $fork = ($cursor << self::CURSOR_SHIFT) | ($node << self::FORK_NODE_SHIFT);
                 }
-            } elseif ($wildcardNode !== null && $node[self::TREE_PARAM] !== null) {
-                $backtrackBranch = (($backtrackMask >> ($backtrackDepth++ << 1)) & 3) + 1;
+
+                $incomingFlags = $edge & (self::FLAG_FORK | self::FLAG_EDGES);
+                $node = ($edge >> self::NODE_SHIFT) & self::NODE_MASK;
+                $cursor += $edge >> self::SKIP_SHIFT;
             }
 
-            if ($backtrackBranch <= 1 && $segment !== '' && ($child = $node[self::TREE_PARAM]) !== null) {
-                $node = $child;
+            $firstRouteLink = 0;
+            $record = (int) $slots[$node];
+
+            if ($cursor < $pathLength && ($record & (self::NODE_BITS | self::FLAG_WILDCARD)) !== 0) {
+                $text = $record >> self::TEXT_SHIFT;
+                $literalLength = \strlen($table[$text]);
+                $literalStart = $cursor - $literalLength;
+
+                if ($literalStart === 0) {
+                    $literalMatches = \str_starts_with($path, $table[$text]);
+                } elseif ($literalLength === 1) {
+                    $literalMatches = true;
+                } else {
+                    $literalMatches = \strpos($path, $table[$text], $literalStart) === $literalStart;
+                }
+
+                $hasParameter = ($record & self::NODE_BITS) !== 0;
+                $hasWildcard = ($record & self::FLAG_WILDCARD) !== 0;
+
+                if ($literalMatches && $hasParameter && $incomingFlags !== self::FORK_WILDCARD_ONLY) {
+                    if ($hasWildcard) {
+                        if ($fork !== 0) {
+                            $earlierForks[] = $fork;
+                        }
+                        $fork = ($cursor << self::CURSOR_SHIFT) | ($node << self::FORK_NODE_SHIFT) | self::FORK_WILDCARD_ONLY;
+                    }
+
+                    $node = ($record >> self::NODE_SHIFT) & self::NODE_MASK;
+                    $segmentEnd = \strpos($path, '/', $cursor);
+                    $isLastSegment = $segmentEnd === false;
+
+                    if ($isLastSegment) {
+                        $recordAfterParameter = (int) $slots[$node];
+                        $routesEndAfterParameter = ($recordAfterParameter & self::FLAG_ROUTE) !== 0;
+                        if ($routesEndAfterParameter) {
+                            $firstRouteLink = ($recordAfterParameter >> self::TEXT_SHIFT) + self::TEXT_LINK_ROUTE;
+                            $parameterEnds = ($parameterEnds << self::END_BITS) | $pathLength;
+                        }
+                    } elseif ($segmentEnd !== $cursor && $segmentEnd + 1 !== $pathLength) {
+                        $cursor = $segmentEnd + 1;
+                        $incomingFlags = $record & (self::FLAG_FORK | self::FLAG_EDGES);
+
+                        $fourEndsArePacked = ($parameterEnds >> self::END_BITS_OF_THREE) !== 0;
+                        if ($fourEndsArePacked) {
+                            $parameterEndsFit = false;
+                        }
+                        $parameterEnds = ($parameterEnds << self::END_BITS) | $segmentEnd;
+
+                        $lengthKey = self::LENGTH_KEY + $pathLength - $cursor;
+                        if ($lengthKey > self::KEY_MASK) {
+                            $lengthKey = self::KEY_MASK;
+                        }
+                        $lengthEdge = (int) $slots[$node + $lengthKey];
+
+                        $hasLiteralsOfThisLength = ($lengthEdge & self::KEY_MASK) === $lengthKey;
+                        if ($hasLiteralsOfThisLength) {
+                            $lengthEdgeOrigin = ($cursor << self::CURSOR_SHIFT) | $node;
+                            $incomingFlags = $lengthEdge & self::FLAG_EDGES;
+                            $node = ($lengthEdge >> self::NODE_SHIFT) & self::NODE_MASK;
+                            $cursor += $lengthEdge >> self::SKIP_SHIFT;
+                        }
+                        continue;
+                    }
+                } elseif ($literalMatches && $hasWildcard) {
+                    $firstRouteLink = $text + self::TEXT_LINK_WILDCARD;
+                    $parameterEnds = ($parameterEnds << self::END_BITS) | $pathLength;
+                }
+            } elseif ($cursor === $pathLength && ($record & self::FLAG_ROUTE) !== 0) {
+                $text = $record >> self::TEXT_SHIFT;
+                if (\str_ends_with($path, $table[$text])) {
+                    $firstRouteLink = $text + self::TEXT_LINK_ROUTE;
+                }
+            }
+
+            if ($firstRouteLink !== 0) {
+                $route = (int) $table[$firstRouteLink];
+                do {
+                    if ($table[$route] === $method) {
+                        break 2;
+                    }
+                    $route = (int) $table[$route + self::ROUTE_LINK_NEXT];
+                } while ($route !== 0);
+
+                $routesHere = $this->collectRoutesByMethod((int) $table[$firstRouteLink]);
+                $route = self::lookupFallbackRouteForMethod($routesHere, $method);
+                if ($route !== 0) {
+                    break;
+                }
+
+                $routesOfOtherMethods = self::lookupMergeRoutesOfOtherMethods($routesOfOtherMethods, $routesHere);
+            }
+
+            if ($lengthEdgeOrigin !== 0) {
+                $node = $lengthEdgeOrigin & self::NODE_MASK;
+                $cursor = $lengthEdgeOrigin >> self::CURSOR_SHIFT;
+                $incomingFlags = self::FLAG_FORK | self::FLAG_EDGES;
+                $lengthEdgeOrigin = 0;
                 continue;
             }
-            if ($wildcardNode !== null) {
-                $bucket = $wildcardNode[self::TREE_ACCEPT];
-                goto DISPATCH;
-            }
-            goto BACKTRACK;
-        }
 
-        $bucket = $node[$wildcardPass ? self::TREE_EPSILON : self::TREE_ACCEPT];
-        if ($bucket !== null) {
-            goto DISPATCH;
-        }
+            if ($fork !== 0) {
+                $node = ($fork >> self::FORK_NODE_SHIFT) & self::NODE_MASK;
+                $cursor = $fork >> self::CURSOR_SHIFT;
+                $incomingFlags = $fork & self::FORK_WILDCARD_ONLY;
+                $fork = (int) \array_pop($earlierForks);
 
-        BACKTRACK:
-        while ($backtrackDepth-- > 0) {
-            if ($backtrackDepth >= self::BACKTRACK_DEPTH_MAX) {
+                while ($parameterEnds > 0 && ($parameterEnds & self::END_MASK) >= $cursor) {
+                    $parameterEnds >>= self::END_BITS;
+                }
                 continue;
             }
-            $shift = $backtrackDepth << 1;
-            $backtrackBranch = ($backtrackMask >> $shift) & 3;
-            if ($backtrackBranch < 2) {
-                $backtrackMask = ($backtrackMask & ((1 << $shift) - 1)) | (($backtrackBranch + 1) << $shift);
-                goto WALK;
+
+            if ($rootIndex === self::ROOT_WILDCARD) {
+                return self::lookupNotFoundOrMethodNotAllowed($routesOfOtherMethods);
             }
+
+            if ($pathLength === 0 || $path[0] !== '/' || ($path[-1] === '/' && $pathLength > 1)) {
+                $withLeadingSlash = \str_starts_with($path, '/') ? $path : "/{$path}";
+                $normalPath = \rtrim($withLeadingSlash, '/');
+                return $this->lookupMatchPath($method, $normalPath === '' ? '/' : $normalPath);
+            }
+
+            $rootIndex = self::ROOT_WILDCARD;
+            goto START;
         }
-        if (!$wildcardPass) {
-            $wildcardPass = true;
-            $backtrackMask = 0;
-            goto WALK;
+
+        FOUND:
+        $resultIndex = (int) $table[$route + self::ROUTE_RESULT];
+
+        if (!$parameterEndsFit) {
+            $this->lookupFillParametersFromPattern($resultIndex, $path);
+            return $this->tree[$resultIndex];
         }
-        if ($matchedRoutes === null) {
+
+        for ($entry = $route + self::ROUTE_PARAMETERS; $table[$entry] !== 0; $entry += 2) {
+            $valueEnd = $parameterEnds & self::END_MASK;
+            $parameterEnds >>= self::END_BITS;
+            $valueStart = ($parameterEnds & self::END_MASK) + (int) $table[$entry];
+            $this->tree[$resultIndex]['params'][$table[$entry + 1]] = \substr($path, $valueStart, $valueEnd - $valueStart);
+        }
+        return $this->tree[$resultIndex];
+    }
+
+    private function lookupFillParametersFromPattern(int $resultIndex, string $path): void
+    {
+        $segments = \explode('/', \rtrim($this->tree[$resultIndex]['pattern'], '/'));
+        $values = \explode('/', $path, \count($segments));
+        $parameterIndexes = \array_keys(\preg_grep('/^:/', $segments));
+        $names = \array_keys($this->tree[$resultIndex]['params']);
+
+        foreach ($names as $i => $name) {
+            $this->tree[$resultIndex]['params'][$name] = $values[$parameterIndexes[$i]] ?? '';
+        }
+    }
+
+    private static function lookupFallbackRouteForMethod(array $routesByMethod, string $method): int
+    {
+        if ($method === '*') {
+            return 0;
+        }
+
+        $canUseGet = $method === 'HEAD' && isset($routesByMethod['GET']);
+        return $routesByMethod[$canUseGet ? 'GET' : '*'] ?? 0;
+    }
+
+    private function collectRoutesByMethod(int $route): array
+    {
+        $table = $this->tree[self::TREE_TABLE];
+        $routesByMethod = [];
+
+        while ($route !== 0) {
+            $method = $table[$route] === '' ? '*' : $table[$route];
+            $routesByMethod[$method] = $route;
+            $route = $table[$route + self::ROUTE_LINK_NEXT];
+        }
+        return $routesByMethod;
+    }
+
+    private static function lookupMergeRoutesOfOtherMethods(array $matched, array $routesByMethod): array
+    {
+        $anyMethodIsTaken = isset($matched['*']);
+        if ($anyMethodIsTaken) {
+            return $matched;
+        }
+
+        $headIsTakenByGet = isset($matched['GET']);
+        if ($headIsTakenByGet) {
+            unset($routesByMethod['HEAD']);
+        }
+        return $matched + $routesByMethod;
+    }
+
+    private static function lookupNotFoundOrMethodNotAllowed(array $routesOfOtherMethods): array
+    {
+        if ($routesOfOtherMethods === []) {
             return ['code' => 404];
         }
 
-        $matchedMethods = \array_keys($matchedRoutes);
-        if (isset($matchedRoutes['GET']) && !isset($matchedRoutes['HEAD'])) {
-            $matchedMethods[] = 'HEAD';
+        $methods = \array_keys($routesOfOtherMethods);
+        $getAnswersHead = isset($routesOfOtherMethods['GET']) && !isset($routesOfOtherMethods['HEAD']);
+        if ($getAnswersHead) {
+            $methods[] = 'HEAD';
         }
-        return ['code' => 405, 'allowed_methods' => $matchedMethods, '_routes' => $matchedRoutes];
+        return ['code' => 405, 'allowed_methods' => $methods, '_routes' => $routesOfOtherMethods];
+    }
 
-        DISPATCH:
-        $route = $bucket[$method] ?? null;
-        if ($route === null && $method === 'HEAD') {
-            $route = $bucket['GET'] ?? null;
-        }
-        $route ??= $bucket['*'] ?? null;
+    private function addReachShape(string $shape, bool $canAdd): array
+    {
+        $endsWithWildcard = \str_ends_with($shape, '/:+');
+        $endsWithEmptyWildcard = \str_ends_with($shape, '/:*');
+        $isWildcardShape = $endsWithWildcard || $endsWithEmptyWildcard;
 
-        if (isset($route) && $method !== '*') {
-            foreach ($route['params'] as $name => $segmentIndex) {
-                $route['params'][$name] = $segmentIndex >= 0
-                    ? $segments[$segmentIndex]
-                    : \implode('/', \array_slice($segments, ~$segmentIndex));
+        $literals = \explode('/:', $isWildcardShape ? \substr($shape, 0, -3) : $shape);
+        $lastIndex = \count($literals) - 1;
+        $literalLengths = [];
+        $incomingSlot = $isWildcardShape ? self::ROOT_WILDCARD : self::ROOT_PLAIN;
+        $literal = '';
+        $record = 0;
+        $node = 0;
+
+        foreach ($literals as $i => $literal) {
+            $isLastLiteral = $i === $lastIndex;
+            $isBeforeParameter = !$isLastLiteral || $endsWithWildcard;
+            if ($isBeforeParameter) {
+                $literal .= '/';
+                $literalLengths[] = \strlen($literal);
             }
-            return $route;
+            $literalLength = \strlen($literal);
+            $isFoundByLength = $i !== 0 && !$isBeforeParameter;
+
+            for ($offset = 1; $offset < $literalLength;) {
+                $key = $isFoundByLength
+                    ? \min(self::LENGTH_KEY - 1 + $literalLength, self::KEY_MASK)
+                    : \ord($literal[$offset]) + 1;
+                $node = ($this->tree[self::TREE_SLOTS][$incomingSlot] >> self::NODE_SHIFT) & self::NODE_MASK;
+                $edge = $this->tree[self::TREE_SLOTS][$node + $key];
+
+                $hasEdge = ($edge & self::KEY_MASK) === $key;
+                $slotIsTaken = !$hasEdge && $edge !== 0;
+
+                if (!$hasEdge && !$canAdd) {
+                    return [];
+                }
+                if ($slotIsTaken) {
+                    $this->addMoveNode($incomingSlot, $node, $key);
+                    continue;
+                }
+                if (!$hasEdge) {
+                    $remainingLength = $literalLength - $offset;
+                    $this->tree[self::TREE_SLOTS][$node + $key] = $key | ($remainingLength << self::SKIP_SHIFT);
+                    if (!$isFoundByLength) {
+                        $this->tree[self::TREE_SLOTS][$incomingSlot] |= self::FLAG_EDGES;
+                    }
+                    $incomingSlot = $node + $key;
+                    $nodeWithoutText = [0];
+                    $this->addPlaceNode($incomingSlot, $nodeWithoutText, 0);
+                    break;
+                }
+
+                $incomingSlot = $node + $key;
+                $skip = $edge >> self::SKIP_SHIFT;
+                $child = ($edge >> self::NODE_SHIFT) & self::NODE_MASK;
+                $text = $this->tree[self::TREE_SLOTS][$child] >> self::TEXT_SHIFT;
+                $textOfEdge = $this->tree[self::TREE_TABLE][$text];
+
+                $difference = \substr($literal, $offset, $skip) ^ \substr($textOfEdge, $offset, $skip);
+                $commonLength = \strspn($difference, "\0");
+                $offset += $commonLength;
+
+                $differsWithinEdge = $commonLength < $skip;
+                if ($differsWithinEdge) {
+                    if (!$canAdd) {
+                        return [];
+                    }
+                    $keyOfRest = \ord($textOfEdge[$offset]) + 1;
+                    $childAndFlags = $edge & (self::NODE_BITS | self::FLAG_FORK | self::FLAG_EDGES);
+                    $restOfEdge = $keyOfRest | $childAndFlags | (($skip - $commonLength) << self::SKIP_SHIFT);
+                    $this->tree[self::TREE_SLOTS][$incomingSlot] = $key | ($commonLength << self::SKIP_SHIFT) | self::FLAG_EDGES;
+                    $this->addPlaceNode($incomingSlot, [0 => $text << self::TEXT_SHIFT, $keyOfRest => $restOfEdge], 0);
+                }
+                $isFoundByLength = false;
+            }
+
+            $node = ($this->tree[self::TREE_SLOTS][$incomingSlot] >> self::NODE_SHIFT) & self::NODE_MASK;
+            $record = $this->tree[self::TREE_SLOTS][$node];
+            if ($isLastLiteral) {
+                break;
+            }
+
+            $parameterBeginsHere = ($record & self::NODE_BITS) !== 0;
+            if (!$parameterBeginsHere) {
+                if (!$canAdd) {
+                    return [];
+                }
+
+                $textEndsHere = $this->tree[self::TREE_TABLE][$record >> self::TEXT_SHIFT] === $literal;
+                if (!$textEndsHere) {
+                    $newText = \count($this->tree[self::TREE_TABLE]);
+                    $this->tree[self::TREE_SLOTS][$node] = ($record & self::BELOW_TEXT) | ($newText << self::TEXT_SHIFT);
+                    $this->tree[self::TREE_TABLE][] = $literal;
+                }
+
+                $this->tree[self::TREE_SLOTS][$incomingSlot] |= self::FLAG_FORK;
+                $nodeAfterParameter = [1 << self::TEXT_SHIFT];
+                $this->addPlaceNode($node, $nodeAfterParameter, 0);
+            }
+            $incomingSlot = $node;
         }
 
-        if (!isset($matchedRoutes['*'])) {
-            if (isset($matchedRoutes['GET'])) {
-                unset($bucket['HEAD']);
+        $endFlag = $endsWithWildcard ? self::FLAG_WILDCARD : self::FLAG_ROUTE;
+        $linkOffset = $endsWithWildcard ? self::TEXT_LINK_WILDCARD : self::TEXT_LINK_ROUTE;
+
+        $suchRoutesEndHere = ($record & $endFlag) !== 0;
+        if (!$suchRoutesEndHere) {
+            if (!$canAdd) {
+                return [];
             }
-            $matchedRoutes = ($matchedRoutes ?? []) + $bucket;
+
+            $anyRoutesEndHere = ($record & (self::FLAG_ROUTE | self::FLAG_WILDCARD)) !== 0;
+            if (!$anyRoutesEndHere) {
+                $newText = \count($this->tree[self::TREE_TABLE]);
+                $record = ($record & self::BELOW_TEXT) | ($newText << self::TEXT_SHIFT);
+                \array_push($this->tree[self::TREE_TABLE], $literal === '' ? '/' : $literal, 0, 0);
+            }
+
+            $this->tree[self::TREE_SLOTS][$node] = $record | $endFlag;
+            if ($endsWithWildcard) {
+                $this->tree[self::TREE_SLOTS][$incomingSlot] |= self::FLAG_FORK;
+            }
         }
-        if ($segments === null) {
-            goto TREE;
+
+        $firstRouteLink = ($record >> self::TEXT_SHIFT) + $linkOffset;
+        return [$firstRouteLink, $literalLengths];
+    }
+
+    private function addAppendRoutes(int $link, array $literalLengths, array $names, array $methods, mixed $handler, string $pattern): void
+    {
+        $parameterEntries = [0];
+        $emptyParameters = [];
+        foreach ($names as $i => $name) {
+            $this->tree[self::TREE_PARAMETER_NAMES][$name] ??= $name;
+            $sharedName = $this->tree[self::TREE_PARAMETER_NAMES][$name];
+            $emptyParameters[$sharedName] = '';
+
+            $isInPath = isset($literalLengths[$i]);
+            if ($isInPath) {
+                \array_unshift($parameterEntries, $literalLengths[$i], $sharedName);
+            }
         }
-        goto BACKTRACK;
+        $result = ['code' => 200, 'handler' => $handler, 'params' => $emptyParameters, 'pattern' => $pattern];
+
+        $pointsToRoute = $link !== 0 && $this->tree[self::TREE_TABLE][$link] !== 0;
+        while ($pointsToRoute) {
+            $link = $this->tree[self::TREE_TABLE][$link] + self::ROUTE_LINK_NEXT;
+            $pointsToRoute = $this->tree[self::TREE_TABLE][$link] !== 0;
+        }
+
+        foreach ($methods as $method) {
+            $route = \count($this->tree[self::TREE_TABLE]);
+            $resultIndex = \count($this->tree);
+
+            if ($link !== 0) {
+                $this->tree[self::TREE_TABLE][$link] = $route;
+            }
+            $link = $route + self::ROUTE_LINK_NEXT;
+
+            \array_push($this->tree[self::TREE_TABLE], $method === '*' ? '' : $method, 0, $resultIndex, ...$parameterEntries);
+            $this->tree[] = $result;
+        }
+    }
+
+    private function addMoveNode(int $incomingSlot, int $node, int $reservedKey): void
+    {
+        $nodeSlots = [];
+        $slotsInReach = \array_slice($this->tree[self::TREE_SLOTS], $node, self::KEY_MASK + 1);
+        foreach ($slotsInReach as $key => $slot) {
+            $isOfThisNode = ($slot & self::KEY_MASK) === $key;
+            if ($isOfThisNode) {
+                $nodeSlots[$key] = $slot;
+            }
+        }
+
+        $this->addPlaceNode($incomingSlot, $nodeSlots, $reservedKey);
+
+        foreach ($nodeSlots as $key => $_) {
+            $this->tree[self::TREE_SLOTS][$node + $key] = 0;
+        }
+        $this->tree[self::TREE_FREE_FROM] = \min($this->tree[self::TREE_FREE_FROM], $node);
+    }
+
+    private function addPlaceNode(int $incomingSlot, array $nodeSlots, int $reservedKey): void
+    {
+        $slots = $this->tree[self::TREE_SLOTS];
+        $neededKeys = \array_keys($nodeSlots + [$reservedKey => 0]);
+
+        $node = $this->tree[self::TREE_FREE_FROM];
+        while (($slots[$node] ?? 0) !== 0) {
+            $node++;
+        }
+        $this->tree[self::TREE_FREE_FROM] = $node;
+
+        $hasEdges = \count($neededKeys) > 1;
+        if ($hasEdges) {
+            $node = \max($node, \count($slots) - self::SEARCH_WINDOW);
+        }
+
+        for (;; $node++) {
+            foreach ($neededKeys as $key) {
+                $isTaken = ($slots[$node + $key] ?? 0) !== 0;
+                if ($isTaken) {
+                    continue 2;
+                }
+            }
+            break;
+        }
+        unset($slots);
+
+        $nodeFitsInSlot = $node <= self::NODE_MASK;
+        if (!$nodeFitsInSlot) {
+            throw new \OverflowException('RadixRouter cannot hold more routes: the trie is full.');
+        }
+
+        while (!isset($this->tree[self::TREE_SLOTS][$node + self::KEY_MASK])) {
+            $this->tree[self::TREE_SLOTS][] = 0;
+        }
+        foreach ($nodeSlots as $key => $slot) {
+            $this->tree[self::TREE_SLOTS][$node + $key] = $slot;
+        }
+
+        $slotWithoutNode = $this->tree[self::TREE_SLOTS][$incomingSlot] & ~self::NODE_BITS;
+        $this->tree[self::TREE_SLOTS][$incomingSlot] = $slotWithoutNode | ($node << self::NODE_SHIFT);
     }
 }
