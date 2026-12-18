@@ -2,6 +2,16 @@
 
 Notable changes to this project goes here
 
+## [v3.8.0-beta.1] - 19.12.2026
+
+This is a preview release that replaces the segment trie with a displacement array radix trie (DART).
+
+- **[Potential Breaking]** The router now requires a 64-bit build of PHP (PHP_INT_SIZE).
+- Improved lookup performance: 1.3x to 1.7x faster than v3.7.3 across the benchmark suites with the tracing JIT.
+
+**Upgrade note:**  
+Regenerate router cache files after upgrading.
+
 ## [v3.7.3] - 09.12.2026
 
 - Fixed `list($path)` including routes that are unreachable from that path. (since v3.7.1) ([#18](https://github.com/wilaak/radix-router/issues/18))
