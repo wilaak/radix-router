@@ -41,8 +41,8 @@ class RadixRouterAdapter implements RouterInterface
     public static function details(): array
     {
         return [
-            'name' => 'RadixRouter',
-            'description' => 'A high-performance PHP router using a radix tree for dynamic route matching.',
+            'name' => 'RadixRouter DART',
+            'description' => 'RadixRouter on a displacement array radix trie (DART), the 3.8 preview.',
         ];
     }
 }

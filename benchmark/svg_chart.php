@@ -40,7 +40,7 @@ function render_metric_svg(
     callable $labelOf,
     callable $tickFormat
 ): string {
-    $palette = ['#474A8A', '#787CB5', '#B0B3D6'];
+    $palette = ['s0', 's1', 's2'];
 
     $modes = [];
     foreach ($results as $row) {
@@ -68,7 +68,7 @@ function render_metric_svg(
         }
     }
 
-    $left    = 150;
+    $left    = 190;
     $right   = 160;
     $chart_w = 560;
     $width   = $left + $chart_w + $right;
@@ -102,12 +102,14 @@ function render_metric_svg(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" font-family="system-ui, -apple-system, \'Segoe UI\', sans-serif">',
         $width, $height
     );
-    // Transparent background; only the text colors adapt to dark mode, the
-    // bars and gridlines are legible on either.
+    // Transparent background; text, bars and gridlines are black and gray on
+    // light, white and gray on dark.
     $out[] = '<style>'
-        . '.fg{fill:#000000}.accent{fill:#474A8A}'
-        . '.bar{shape-rendering:crispEdges}.div{stroke:#C9CBE6;stroke-width:1}.tick{fill:#787CB5}'
-        . '@media(prefers-color-scheme:dark){.fg{fill:#E6E6E6}.accent{fill:#B0B3D6}.tick{fill:#B0B3D6}}'
+        . '.fg{fill:#000000}.accent{fill:#000000}'
+        . '.s0{fill:#000000}.s1{fill:#9A9A9A}.s2{fill:#CFCFCF}'
+        . '.bar{shape-rendering:crispEdges}.div{stroke:#D9D9D9;stroke-width:1}.tick{fill:#6B6B6B}'
+        . '@media(prefers-color-scheme:dark){.fg{fill:#E6E6E6}.accent{fill:#FFFFFF}'
+        . '.s0{fill:#FFFFFF}.s1{fill:#8A8A8A}.s2{fill:#4D4D4D}.div{stroke:#3A3A3A}.tick{fill:#A0A0A0}}'
         . '</style>';
 
     if ($title !== '') {
@@ -125,7 +127,7 @@ function render_metric_svg(
             $col = $i % $legend_per_row;
             $lx  = 20 + $col * $legend_col_w;
             $ly  = $legend_y + $row * 22;
-            $out[] = sprintf('<rect x="%d" y="%d" width="14" height="14" fill="%s"/>', $lx, $ly, $lcolor);
+            $out[] = sprintf('<rect class="%s" x="%d" y="%d" width="14" height="14"/>', $lcolor, $lx, $ly);
             $out[] = sprintf('<text class="fg" x="%d" y="%d" font-size="12">%s</text>', $lx + 20, $ly + 12, $esc($name));
         }
     }
@@ -153,8 +155,8 @@ function render_metric_svg(
 
         foreach ($cluster['rows'] as $r) {
             $color = $palette[$modes[$r['mode']] % count($palette)];
-            $out[] = sprintf('<rect class="bar" x="%d" y="%.1f" width="%.2f" height="%d" fill="%s"/>',
-                $left, $y, max(0.0, (float) $valueOf($r)) * $unit, $bar_h, $color);
+            $out[] = sprintf('<rect class="bar %s" x="%d" y="%.1f" width="%.2f" height="%d"/>',
+                $color, $left, $y, max(0.0, (float) $valueOf($r)) * $unit, $bar_h);
             $out[] = sprintf('<text class="fg" x="%d" y="%.1f" font-size="11">%s</text>',
                 $left + $chart_w + 12, $y + $text_dy, $esc($labelOf($r)));
             $y += $row_h;

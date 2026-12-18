@@ -1,10 +1,10 @@
-# <img alt="RadixRouter" width="125" src="./assets/radx.svg">
+# <img alt="RadixRouter" width="100" src="./assets/radx.svg">
 
 *Just a fast and simple HTTP request router for PHP. No regex!*
 
 RadixRouter (or RadXRouter) is a lightweight HTTP routing library focused on providing the essentials while being fast and small. It can make a good choice for simple applications or as the foundation for building your own custom more featureful router (see third-party [integrations](#integrations)).
 
-It features fast $O(k)$ dynamic route matching ($k$ = segments in path), path parameters (optional, wildcard; one per segment), simple API for listing routes/methods (for OPTIONS support), 405 method not allowed handling and it's all in a single file weighing in at around 400 lines of code with no external dependencies.
+It features fast $O(k)$ dynamic route matching ($k$ = segments in path), path parameters (optional, wildcard; one per segment), simple API for listing routes/methods (for OPTIONS support), 405 method not allowed handling and it's all in a single file weighing in at around 650 lines of code with no external dependencies.
 
 RadixRouter ranks as one of the fastest PHP routers. To see how this router compares to other common implementations in routing performance see the [benchmarks](#benchmarks) section.
 
